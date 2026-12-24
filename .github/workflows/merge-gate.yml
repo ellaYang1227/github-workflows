@@ -16,9 +16,9 @@
 #     要等下一次有 workflow 跑完才會發（一天內）
 #   - PR 有新 commit：先關掉自動合併（新的 head 還沒審），重新審查新增「審核完成」後再判斷
 #   - PR 合併或關閉：移除「待合併」
-#   - 「自動合併」設定是關閉時也要放這個檔：一律新增「待合併」，等人合併的 PR 才會進看板「待人工處理」
+#   - 「自動合併」設定是關閉時也要引用：一律新增「待合併」，等人合併的 PR 才會進看板「待人工處理」
 # 公開 repo 要先設 Actions 觸發政策，允許專案檔案 on: 的每個事件（github-repo-init 的 standards.md〈Actions 觸發政策〉），少了就不會執行
-# 用 pull_request_target：跑的是預設分支上的這份檔案（GitHub 的規則，和 PR 的目標分支無關），PR 改了這個檔也不會生效（不 checkout PR 的程式，所以安全）
+# 用 pull_request_target：專案的引用檔取自預設分支（GitHub 的規則，和 PR 的目標分支無關），內容取自引用的版本（例如 v1），PR 改了引用檔也不會生效（不 checkout PR 的程式，所以安全）
 # 要設 repo Secret MERGE_TOKEN（fine-grained token，這個 repo 的 Contents、Pull requests、Workflows 讀寫；步驟見 github-workflow 的 references/repo-secrets.md）：
 #   用它合併，合併後目標分支的 CI 會跑、PR 寫的 issue 會自動關閉，和使用者自己按合併一樣。
 #   沒設時用 GITHUB_TOKEN，照樣會合併，但 GITHUB_TOKEN 造成的事件不會再觸發 workflow（GitHub 的限制）：目標分支的 CI 不會跑、issue 不會自動關閉（loop 的〈合併後收尾〉會關），
@@ -329,7 +329,7 @@ jobs:
                   discord(after, "已自動合併", [SEE_TODO] if after else [])
               print(f"PR #{NUM} 已自動合併")
 
-          if os.environ.get("EVENT") == "workflow_run" or os.environ.get("GITHUB_JOB") == "merged":
+          if os.environ.get("EVENT") == "workflow_run" or os.environ.get("CHECK_MERGED") == "yes":
               # 看最近一天由 GitHub 自動合併的 PR（auto_merge 有值；閘門直接合併的沒有值，當次就發了）
               since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
               seen = set()
@@ -619,6 +619,8 @@ jobs:
   merged:
     needs: gate
     if: needs.gate.outputs.auto == 'yes'
+    env:
+      CHECK_MERGED: "yes"  # 和 gate 用同一組步驟，靠它分辨：只補發「已自動合併」
     concurrency:
       group: merge-gate-merged
       cancel-in-progress: false

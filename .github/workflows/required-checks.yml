@@ -11,8 +11,8 @@
 #     也代表同意合併：merge-gate.yml 會先留言、等幾分鐘可以取消，審查與其他必要檢查全過時合併。
 #     PR 有新 commit 或重新開啟時自動移除這個標籤（確認的是舊內容）。loop 不新增這個標籤（切標籤腳本不接受）
 # 分支保護的必要檢查來源選「GitHub Actions」，不要選 Any source
-# 用 pull_request_target：跑的是預設分支上的這份檔案（GitHub 的規則，和 PR 的目標分支無關），PR 改了這個檔也不會生效（不 checkout PR 的程式，所以安全）
-# issue_comment 事件也只用預設分支上的 workflow：起始分支不是預設分支時，這個檔要帶到預設分支才會執行
+# 用 pull_request_target：專案的引用檔取自預設分支（GitHub 的規則，和 PR 的目標分支無關），內容取自引用的版本（例如 v1），PR 改了引用檔也不會生效（不 checkout PR 的程式，所以安全）
+# issue_comment 事件也只用預設分支上的 workflow：起始分支不是預設分支時，引用檔要帶到預設分支才會執行
 # 說明見 github-workflow 的 skills/github-issue-loop/SKILL.md〈GitHub 把關合併〉
 name: required-checks
 
@@ -255,7 +255,7 @@ jobs:
           lines = [re.sub(r"^既有\s*[:：]\s*", EXISTING, g.strip()) for g in os.environ["PROTECTED_PATHS"].splitlines() if g.strip()]
           pats = [to_re(g) for g in lines if not g.startswith(EXISTING)]
           existing_pats = [to_re(g[len(EXISTING):]) for g in lines if g.startswith(EXISTING)]
-          # 說明文字會提到 .skip(、.only(，所以只看測試檔；設定區沒有 TEST_PATHS（舊專案）時用預設值，不能變成不檢查
+          # 說明文字會提到 .skip(、.only(，所以只看測試檔；TEST_PATHS 是空的時用預設值，不能變成不檢查
           test_globs = [g for g in os.environ.get("TEST_PATHS", "").splitlines() if g.strip()] or [
               "**/*.test.*", "**/*.spec.*", "**/*-spec.*", "**/*.cy.*", "**/__tests__/", "**/test/", "**/tests/", "**/e2e/"]
           test_pats = [to_re(g) for g in test_globs]
