@@ -9,7 +9,7 @@
 # 每則只寫結論：專案與需不需要處理、哪個 PR、發生什麼事、下一步、連結；細節在 PR 的留言（references/messages.md）
 # 專案名稱放在 repo 的 Actions 變數 PROJECT_NAME；沒設時只寫 repo 名稱
 # Webhook 網址放在 repo 的 Secret DISCORD_WEBHOOK_URL；沒設時這個 workflow 什麼都不做
-# 用 pull_request_target：跑的是預設分支上的這份檔案（GitHub 的規則，和 PR 的目標分支無關），和合併閘門（merge-gate.yml）同一版，留言與通知的說法才會一致；不 checkout PR 的程式
+# 用 pull_request_target：專案的引用檔取自預設分支（GitHub 的規則，和 PR 的目標分支無關），內容取自引用的版本（例如 v1），和合併閘門（merge-gate.yml）同一版，留言與通知的說法才會一致；不 checkout PR 的程式
 name: discord-notify
 
 on:

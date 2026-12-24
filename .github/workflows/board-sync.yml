@@ -10,7 +10,7 @@
 #     沒有 required-checks、merge-gate 的專案，在網頁移除 PR 的標籤或關閉 PR
 #   - 需要 Secret PROJECT_TOKEN：GITHUB_TOKEN 改不了個人帳號的 Project。沒有設定時略過，在 Summary 提醒。
 #     設定步驟見 github-workflow 的 references/status-labels.md〈看板自動同步〉
-#   - issues、workflow_run 用預設分支上的這個檔，PR 合併前改這裡不會生效；手動執行用所選分支上的這個檔，請選預設分支。
+#   - issues、workflow_run 用專案預設分支上的引用檔，PR 合併前改它不會生效；手動執行用所選分支上的引用檔，請選預設分支。
 #     同步程式一律取這個 repo 裡、和 workflow 同一版的，不執行專案或 PR 的內容。權杖的信任範圍見〈看板自動同步〉
 #   - 起始分支不是預設分支時，引用的檔案要帶到預設分支才會執行
 name: board-sync

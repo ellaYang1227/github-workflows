@@ -21,7 +21,15 @@ CI（lint、建置、測試）和專案設定都留在各專案，這裡不放�
 
 觸發時機、權限與設定寫在各專案的檔案，所以這幾項有變動時，各專案還是要改。
 
-Secret 都放在各專案，由引用的檔案傳進來，沒設時對應的功能略過：`DISCORD_WEBHOOK_URL`、`MERGE_TOKEN`、`PROJECT_TOKEN`。通知裡的專案名稱讀各專案的 Actions 變數 `PROJECT_NAME`。
+Secret 都放在各專案，由引用的檔案傳進來：
+
+| Secret | 沒設時 |
+|---|---|
+| `DISCORD_WEBHOOK_URL` | 不發 Discord 通知 |
+| `PROJECT_TOKEN` | 不同步看板 |
+| `MERGE_TOKEN` | 照樣自動合併，但合併後目標分支的 CI 不會跑，issue 不會自動關閉 |
+
+通知裡的專案名稱讀各專案的 Actions 變數 `PROJECT_NAME`。
 
 ## 版本
 

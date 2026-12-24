@@ -5,8 +5,9 @@
   - set-status-label.ps1／.sh 切完標籤後呼叫，也可以單獨跑（補同步）：
       python sync-project.py --repo owner/repo --number 12 --kind issue
       python sync-project.py --repo owner/repo --number 34 --kind pr
-  - 專案的 .github/workflows/board-sync.yml（標籤一變動就跑）：這支和 status-labels.json 複製到專案的 .github/board-sync/
-      python3 .github/board-sync/sync-project.py --repo owner/repo --strict
+  - 共用 repo 的 board-sync.yml（標籤一變動就跑）：這支和 status-labels.json 原樣複製到共用 repo 的 board-sync/
+      （references/shared-workflows.md）
+      python3 board-sync/sync-project.py --repo owner/repo --strict
 
 每次都比對整個看板，只改不一致的卡片，所以漏跑一次、下一次就會補上。--number 只決定一定要印出結果的是哪一張。
 規則（名稱讀 status-labels.json）：
@@ -37,7 +38,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# 專案的 .github/board-sync/ 兩個檔放在一起；plugin 裡在 references/
+# 共用 repo 的 board-sync/ 兩個檔放在一起；plugin 裡在 references/
 CONFIG = next(p for p in (os.path.join(HERE, "status-labels.json"), os.path.join(HERE, "..", "references", "status-labels.json"))
               if os.path.exists(p) or "references" in p)
 
