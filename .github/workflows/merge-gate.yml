@@ -428,10 +428,15 @@ jobs:
           pats = [(g, to_re(g)) for g in lines("EXCLUDE_PATHS")]
           hit = sorted({g for f in files for g, p in pats if p.match(f["filename"]) or (f.get("previous_filename") and p.match(f["previous_filename"]))})
           if not agreed:
-              st = gh(["api", f"repos/{REPO}/commits/{pr['head']['sha']}/status"], check=False)
-              # 只有明確查到 success 才算沒改到；查不到、沒有這個結果（執行失敗、被略過或取消）、失敗都要使用者看過。
+              # 剛推送的 commit，「受保護路徑」可能還沒算完：最多等一分鐘，不要先叫使用者處理
+              for left in range(6, -1, -1):
+                  st = gh(["api", f"repos/{REPO}/commits/{pr['head']['sha']}/status"], check=False)
+                  statuses = json.loads(st.stdout or "{}").get("statuses", []) if st.returncode == 0 else []
+                  if not left or any(x.get("context") == "受保護路徑" and x.get("state") != "pending" for x in statuses):
+                      break
+                  time.sleep(10)
+              # 只有明確查到 success 才算沒改到；等不到、沒有這個結果（執行失敗、被略過或取消）、失敗都要使用者看過。
               # 「使用者已確認」的 success 是之前的同意留下的（例如重新開啟、移除標籤後還沒重算），現在沒有有效的同意，不能採信
-              statuses = json.loads(st.stdout or "{}").get("statuses", []) if st.returncode == 0 else []
               if not any(x.get("context") == "受保護路徑" and x.get("state") == "success"
                          and not (x.get("description") or "").startswith("使用者已確認") for x in statuses):
                   reasons.append("「受保護路徑」沒有通過（改到受保護路徑，或查不到結果），要使用者看過後合併")
