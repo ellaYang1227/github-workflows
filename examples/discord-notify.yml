@@ -1,0 +1,17 @@
+name: discord-notify
+
+on:
+  pull_request_target:
+    types: [labeled, closed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  discord-notify:
+    uses: ellaYang1227/github-workflows/.github/workflows/discord-notify.yml@v1
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

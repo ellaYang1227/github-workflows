@@ -1,0 +1,45 @@
+name: merge-gate
+
+on:
+  pull_request_target:
+    types: [labeled, unlabeled, synchronize, reopened, closed]
+  # 必要檢查所在的 workflow：跑完時 GitHub 可能剛自動合併，檢查並發「已自動合併」
+  workflow_run:
+    workflows: [ci, required-checks]
+    types: [completed]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  merge-gate:
+    uses: ellaYang1227/github-workflows/.github/workflows/merge-gate.yml@v1
+    with:
+      # 自動合併：GitHub 把關（照排除條件判斷）或 關閉（一律新增「待合併」）；和 .claude/github-issue-loop.md 的「自動合併」相同
+      AUTO_MERGE: GitHub 把關
+      # 路徑：一行一個 glob（** 跨資料夾、* 不跨；結尾 / 代表整個資料夾）
+      EXCLUDE_PATHS: |
+        .github/
+      # 標籤：PR 或它處理的 issue 有其中一個（一行一個）
+      EXCLUDE_LABELS: |
+        需設計確認
+      # 曾需協助：issue 或 PR 曾經新增過「需協助」（true／false）
+      EXCLUDE_IF_HELP: "true"
+      # 行數上限：新增＋刪除行數（扣掉 LINES_IGNORE）超過就排除；0 代表不檢查
+      MAX_LINES: "400"
+      LINES_IGNORE: |
+        docs/
+        **/*.test.*
+        e2e/
+      # Epic 第一張：issue 的父 issue（Epic）底下還沒有已合併的 PR（true／false；沒有父 issue 時不檢查）
+      EXCLUDE_EPIC_FIRST: "true"
+      # 使用者新增「已確認受保護路徑」後，等幾分鐘才合併（這段時間移除標籤就取消；0 代表不等）
+      CANCEL_MINUTES: "3"
+      # 合併後還要人做的事：一行一個「路徑 glob => 要做什麼」，PR 改到時提醒；沒有就留空
+      # 例如 supabase/migrations/ => 更新正式資料庫（合併只部署前端）
+      AFTER_MERGE: ""
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}

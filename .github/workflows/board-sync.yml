@@ -1,0 +1,59 @@
+# 共用的 workflow：各專案用 uses 引用（寫法見 examples/ 與 README），不用複製這份內容
+# github-workflow：issue 或 PR 的標籤一變動就同步 GitHub Project（看板）
+# 腳本與標籤設定放在這個 repo 的 board-sync/，各專案不用放：
+#   sync-project.py、status-labels.json 和 toolkit 的 github-workflow 相同，發版時一起更新
+#   - 不管標籤是 GitHub Actions、網頁還是腳本切的都會同步；規則寫在 sync-project.py 開頭
+#   - issue 的事件直接觸發；PR 的事件接在 required-checks、merge-gate、human-attention 執行完之後（workflow_run）：
+#     Actions 用 GITHUB_TOKEN 切的標籤不會觸發 labeled／unlabeled，這樣才接得到；也不會在 PR 上多一個 check
+#   - 下列情況不會馬上同步，下一次事件會補齊，也可以手動跑一次：
+#     只改 PR 描述的「相關 issue」；由 GitHub 自動合併、而最後完成的檢查不在 merge-gate.yml 的 workflow_run 清單的 PR（沒設 MERGE_TOKEN 時）；
+#     沒有 required-checks、merge-gate 的專案，在網頁移除 PR 的標籤或關閉 PR
+#   - 需要 Secret PROJECT_TOKEN：GITHUB_TOKEN 改不了個人帳號的 Project。沒有設定時略過，在 Summary 提醒。
+#     設定步驟見 github-workflow 的 references/status-labels.md〈看板自動同步〉
+#   - issues、workflow_run 用預設分支上的這個檔，PR 合併前改這裡不會生效；手動執行用所選分支上的這個檔，請選預設分支。
+#     同步程式一律取這個 repo 裡、和 workflow 同一版的，不執行專案或 PR 的內容。權杖的信任範圍見〈看板自動同步〉
+#   - 起始分支不是預設分支時，引用的檔案要帶到預設分支才會執行
+name: board-sync
+
+on:
+  workflow_call:
+    secrets:
+      PROJECT_TOKEN:
+        description: 改看板用的權杖；沒設時不同步
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    # 每次都比對整個看板，排隊時只留最新的一次就夠
+    concurrency:
+      group: board-sync
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 檢查 PROJECT_TOKEN
+        id: token
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: |
+          if [ -n "$PROJECT_TOKEN" ]; then echo "ok=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "沒有設定 Secret PROJECT_TOKEN，看板沒有同步。設定步驟見 github-workflow 的 references/status-labels.md〈看板自動同步〉" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v7
+        if: steps.token.outputs.ok == 'yes'
+        with:
+          # 取這個 workflow 自己的 repo 與版本，不是呼叫它的專案
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: board-sync
+          persist-credentials: false
+      - name: 同步看板
+        if: steps.token.outputs.ok == 'yes'
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          python3 board-sync/sync-project.py --repo "$REPO" --strict | tee -a "$GITHUB_STEP_SUMMARY"
