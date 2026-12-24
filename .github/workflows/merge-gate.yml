@@ -395,6 +395,36 @@ jobs:
               print("還不是審查通過的 PR（✅、目前的 head、沒有待確認追蹤），不判斷")
               raise SystemExit(0)
 
+          def head_statuses(sha):
+              st = gh(["api", f"repos/{REPO}/commits/{sha}/status"], check=False)
+              return json.loads(st.stdout or "{}").get("statuses", []) if st.returncode == 0 else []
+
+          # 剛推送的 commit，「受保護路徑」可能還沒算完：最多等一分鐘，不要先叫使用者處理。
+          # 已經確定要使用者看過（自動合併關閉、剛取消同意）、或使用者已經新增同意的標籤時不用等
+          if OK_LABEL not in labels and not revoked and os.environ.get("AUTO_MERGE", "").strip() != "關閉":
+              sha, waited = pr["head"]["sha"], False
+              for _ in range(6):
+                  if any(x.get("context") == "受保護路徑" and x.get("state") != "pending" for x in head_statuses(sha)):
+                      break
+                  time.sleep(10)
+                  waited = True
+                  pr = api(f"repos/{REPO}/pulls/{NUM}")
+                  if pr.get("state") == "closed" or pr["head"]["sha"] != sha:
+                      print("等待時 PR 已經關閉、合併或有新 commit，不判斷")
+                      raise SystemExit(0)
+              if waited:  # 等待時標籤、審查可能變了，全部重讀再判斷
+                  pr = api(f"repos/{REPO}/pulls/{NUM}")
+                  labels = {l["name"] for l in pr.get("labels", [])}
+                  has_label = LABEL["name"] in labels
+                  auto_on = pr.get("auto_merge") is not None
+                  comments = api(f"repos/{REPO}/issues/{NUM}/comments?per_page=100", paginate=True)
+                  if pr.get("state") == "closed" or pr["head"]["sha"] != sha or not review_ok(pr, labels, comments):
+                      print("等待時 PR 變了，不再是審查通過的 PR，不判斷")
+                      raise SystemExit(0)
+                  if OK_LABEL in labels:
+                      print("等待時使用者新增了「已確認受保護路徑」，由那次處理")
+                      raise SystemExit(0)
+
           # 使用者新增了「已確認受保護路徑」＝同意合併這個 commit。重新開啟、有新 commit 時標籤會被 required-checks 移除，這裡不等它、直接不算
           def last_add():
               # 最近一次新增這個標籤的事件
@@ -428,10 +458,9 @@ jobs:
           pats = [(g, to_re(g)) for g in lines("EXCLUDE_PATHS")]
           hit = sorted({g for f in files for g, p in pats if p.match(f["filename"]) or (f.get("previous_filename") and p.match(f["previous_filename"]))})
           if not agreed:
-              st = gh(["api", f"repos/{REPO}/commits/{pr['head']['sha']}/status"], check=False)
+              statuses = head_statuses(pr["head"]["sha"])
               # 只有明確查到 success 才算沒改到；查不到、沒有這個結果（執行失敗、被略過或取消）、失敗都要使用者看過。
               # 「使用者已確認」的 success 是之前的同意留下的（例如重新開啟、移除標籤後還沒重算），現在沒有有效的同意，不能採信
-              statuses = json.loads(st.stdout or "{}").get("statuses", []) if st.returncode == 0 else []
               if not any(x.get("context") == "受保護路徑" and x.get("state") == "success"
                          and not (x.get("description") or "").startswith("使用者已確認") for x in statuses):
                   reasons.append("「受保護路徑」沒有通過（改到受保護路徑，或查不到結果），要使用者看過後合併")
