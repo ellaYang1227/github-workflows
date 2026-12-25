@@ -379,13 +379,13 @@ jobs:
 
           # 只在審查通過的 PR 上判斷（「審查通過」必要檢查的同一套條件）
           def review_ok(pr, labels, comments):
-              # 只認有寫入權限的人發的審查
-              reviews = [c for c in comments if "<!-- git-mr-review:" in (c.get("body") or "")
+              # 只認有寫入權限的人發的審查；標記有新舊兩種名稱（git-pr-review、git-mr-review），一起看、取最新的一則
+              reviews = [c for c in comments if re.search(r"<!-- git-[mp]r-review:", c.get("body") or "")
                          and can_write(c.get("user"))]
               if not reviews or "審核完成" not in labels or "待確認追蹤" in labels:
                   return False
               body = reviews[-1]["body"].replace("\r", "")
-              head = re.search(r"<!-- git-mr-review: base=\S+ head=([0-9a-f]+) -->", body)
+              head = re.search(r"<!-- git-[mp]r-review: base=\S+ head=([0-9a-f]+) -->", body)
               concl = re.search(r"^## 審核結論\s*\n+(.+)$", body, flags=re.M)
               return bool(head and head.group(1) == pr["head"]["sha"] and concl and concl.group(1).replace("**", "").strip().startswith("✅"))
 
