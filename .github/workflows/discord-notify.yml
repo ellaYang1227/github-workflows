@@ -131,7 +131,8 @@ jobs:
           else:
               try:
                   comments = api(f"repos/{REPO}/issues/{NUM}/comments?per_page=100", slurp=True) or []
-                  reviews = [c["body"].replace("\r", "") for c in comments if "<!-- git-mr-review:" in (c.get("body") or "")
+                  # 審查標記有新舊兩種名稱（git-pr-review、git-mr-review），一起看、取最新的一則
+                  reviews = [c["body"].replace("\r", "") for c in comments if re.search(r"<!-- git-[mp]r-review:", c.get("body") or "")
                              and can_write(c.get("user"))]
                   review = reviews[-1] if reviews else ""
                   m = re.search(r"^## 審核結論\s*\n+(.+)$", review, flags=re.M)
@@ -149,7 +150,7 @@ jobs:
                       state = ""
                       for c in rows:
                           body = c.get("body") or ""
-                          if since_review and "<!-- git-mr-review:" in body and can_write(c.get("user")):
+                          if since_review and re.search(r"<!-- git-[mp]r-review:", body) and can_write(c.get("user")):
                               state = ""
                           g = re.search(r"<!-- github-workflow: merge-gate state=(\w+) -->", body)
                           if (c.get("user") or {}).get("login") != "github-actions[bot]":

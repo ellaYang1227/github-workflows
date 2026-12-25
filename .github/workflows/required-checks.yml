@@ -319,13 +319,13 @@ jobs:
                   _writer[login] = r.returncode == 0 and json.loads(r.stdout).get("permission") in ("admin", "write")
               return _writer.get(login, False)
 
-          # 只認有寫入權限的人發的審查
-          reviews = [c for c in comments if "<!-- git-mr-review:" in (c.get("body") or "")
+          # 只認有寫入權限的人發的審查；標記有新舊兩種名稱（git-pr-review、git-mr-review），一起看、取最新的一則
+          reviews = [c for c in comments if re.search(r"<!-- git-[mp]r-review:", c.get("body") or "")
                      and can_write(c.get("user"))]
           state, desc = "pending", "還沒有審查 comment"
           if reviews:
               body = reviews[-1]["body"].replace("\r", "")
-              m = re.search(r"<!-- git-mr-review: base=\S+ head=([0-9a-f]+) -->", body)
+              m = re.search(r"<!-- git-[mp]r-review: base=\S+ head=([0-9a-f]+) -->", body)
               conclusion = ""
               cm = re.search(r"^## 審核結論\s*\n+(.+)$", body, flags=re.M)
               if cm:
