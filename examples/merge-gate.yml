@@ -12,6 +12,7 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
+  statuses: read # 讀「受保護路徑」的結果；私有 repo 少了這行會讀不到，不會自動合併
 
 jobs:
   merge-gate:

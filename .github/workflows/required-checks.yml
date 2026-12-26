@@ -9,6 +9,7 @@
 #     連目前的 commit 都查不到、或寫不進 GitHub 時沒辦法更新，這個 workflow 會失敗，要重跑
 #   受保護路徑失敗時：新增「待合併」並留言列出檔案（每個 head 一次）；使用者看過後在 PR 右側的「Labels」新增「已確認受保護路徑」標籤就通過，
 #     也代表同意合併：merge-gate.yml 會先留言、等幾分鐘可以取消，審查與其他必要檢查全過時合併。
+#     目標分支沒有把「審查通過」設成必要檢查時（GitHub Free 的私有 repo 設不了）不會自動合併，留言改請使用者自己合併。
 #     PR 有新 commit 或重新開啟時自動移除這個標籤（確認的是舊內容）。loop 不新增這個標籤（切標籤腳本不接受）
 # 分支保護的必要檢查來源選「GitHub Actions」，不要選 Any source
 # 用 pull_request_target：專案的引用檔取自預設分支（GitHub 的規則，和 PR 的目標分支無關），內容取自引用的版本（例如 v1），PR 改了引用檔也不會生效（不 checkout PR 的程式，所以安全）
@@ -65,9 +66,11 @@ jobs:
           ACTION: ${{ github.event.action }}
           EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
           SENDER: ${{ github.event.sender.login }}
+          BASE: ${{ github.event.pull_request.base.ref }}
         run: |
           python3 - <<'PY'
           import json, os, subprocess, time
+          from urllib.parse import quote
           REPO, NUM, ACTION, HEAD = (os.environ[k] for k in ("REPO", "NUM", "ACTION", "EVENT_HEAD"))
           OK_LABEL = "已確認受保護路徑"
 
@@ -92,6 +95,19 @@ jobs:
                   time.sleep(wait)
               raise SystemExit(f"查不到新增標籤的人的權限，不算確認；請重跑這個 workflow：{r.stderr.strip()[:200]}")
 
+          def no_auto_merge(base):
+              # 目標分支確定沒有把「審查通過」設成必要檢查：merge-gate.yml 不會自動合併，要請使用者自己合併（label-sync 與 checks 的這段要一樣）。
+              # GitHub Free 的私有 repo 設不了必要檢查，一定是 True；讀不到時回傳 False，留言照會自動合併的寫
+              for wait in (2, 5, 0):
+                  r = subprocess.run(["gh", "api", f"repos/{REPO}/branches/{quote(base, safe='')}"], capture_output=True, text=True)
+                  try:
+                      if r.returncode == 0:
+                          return "審查通過" not in ((json.loads(r.stdout)["protection"].get("required_status_checks") or {}).get("contexts") or [])
+                  except (ValueError, KeyError, TypeError, AttributeError):
+                      pass
+                  time.sleep(wait)
+              return False
+
           if ACTION in ("synchronize", "reopened"):
               # 有新 commit，或重新開啟（關閉期間可能推了 commit）：使用者確認的是舊內容，一律移除
               remove_label()
@@ -102,8 +118,11 @@ jobs:
               print("新增的人沒有寫入權限，不算確認")
           else:
               # 使用者新增標籤：由 GitHub Actions 留言記下當時的 commit，checks 只認這個標記
+              todo = ("- 這個 PR 不會自動合併（目標分支沒有把「審查通過」設成必要檢查）。審查是 ✅ 後，在 PR 頁面自己合併\n- 有新的 commit 或重新開啟 PR 時會自動移除這個標籤，要重新確認"
+                      if no_auto_merge(os.environ["BASE"]) else
+                      "- 不用做什麼。審查是 ✅ 時，會先留言倒數再自動合併\n- 要取消就移除這個標籤；有新的 commit 或重新開啟 PR 時會自動移除，要重新確認")
               body = (f"## 已確認受保護路徑\n\n**發生什麼事**\n新增了「已確認受保護路徑」標籤，確認的是 commit `{HEAD[:7]}`\n\n"
-                      "**下一步**\n- 不用做什麼。審查是 ✅ 時，會先留言倒數再自動合併\n- 要取消就移除這個標籤；有新的 commit 或重新開啟 PR 時會自動移除，要重新確認\n\n"
+                      f"**下一步**\n{todo}\n\n"
                       f"<!-- github-workflow: pathok head={HEAD} -->")
               comment(body)
               print(f"記下確認的 commit {HEAD[:7]}")
@@ -144,6 +163,7 @@ jobs:
           fetch comments.json "repos/$REPO/issues/$NUM/comments?per_page=100" --paginate --slurp
           python3 - <<'PY'
           import json, os, re, subprocess, time
+          from urllib.parse import quote
           REPO, NUM = os.environ["REPO"], os.environ["NUM"]
           RUN_URL = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{REPO}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
 
@@ -232,6 +252,19 @@ jobs:
                   return ""
               return "看板上是 " + "、".join(f"issue #{n}" for n in nums) + " 的卡片"
 
+          def no_auto_merge(base):
+              # 目標分支確定沒有把「審查通過」設成必要檢查：merge-gate.yml 不會自動合併，要請使用者自己合併（label-sync 與 checks 的這段要一樣）。
+              # GitHub Free 的私有 repo 設不了必要檢查，一定是 True；讀不到時回傳 False，留言照會自動合併的寫
+              for wait in (2, 5, 0):
+                  r = subprocess.run(["gh", "api", f"repos/{REPO}/branches/{quote(base, safe='')}"], capture_output=True, text=True)
+                  try:
+                      if r.returncode == 0:
+                          return "審查通過" not in ((json.loads(r.stdout)["protection"].get("required_status_checks") or {}).get("contexts") or [])
+                  except (ValueError, KeyError, TypeError, AttributeError):
+                      pass
+                  time.sleep(wait)
+              return False
+
           # 受保護路徑
           def to_re(glob):
               glob = glob.strip()
@@ -284,6 +317,7 @@ jobs:
               try_post("受保護路徑", "failure", f"{bad[0]}（共 {len(bad)} 項）{hint}", RUN_URL)
               marker = f"<!-- github-workflow: protected-paths head={head} -->"
               if not any(marker in (c.get("body") or "") and (c.get("user") or {}).get("login") == "github-actions[bot]" for c in comments):
+                  manual = no_auto_merge(pr["base"]["ref"])
                   if subprocess.run(["gh", "api", f"repos/{REPO}/labels/{HOLD['name']}"], capture_output=True).returncode != 0:
                       subprocess.run(["gh", "api", f"repos/{REPO}/labels", "-X", "POST", "--input", "-"], input=json.dumps(HOLD), text=True, capture_output=True)
                   if HOLD["name"] not in labels:
@@ -294,9 +328,12 @@ jobs:
                                     *([f"這個 PR 新增了「待合併」標籤，要你看過才能合併。原因：{bad[0]}"] if len(bad) == 1 else
                                       ["這個 PR 新增了「待合併」標籤，要你看過才能合併。原因：", *[f"- {b}" for b in bad[:30]]]), *([f"- 另外 {len(bad) - 30} 項"] if len(bad) > 30 else []), *(["", card] if card else []), "",
                                     "**下一步**",
+                                    "看過上面的檔案沒問題，審查是 ✅ 後，就在 PR 頁面自己合併" if manual else
                                     "看過上面的檔案沒問題，就在 PR 右側的「Labels」新增「已確認受保護路徑」標籤。審查是 ✅、必要檢查全過後會先倒數幾分鐘（移除標籤就取消）再**自動合併**，不用再按合併。之後有新的 commit，這個標籤會自動移除，要重新確認", "",
                                     "**什麼時候算完成**", "PR 合併或關閉後，「待合併」標籤會自動移除", "",
-                                    "<!-- github-workflow: human-attention labels=merge -->", marker])
+                                    "<!-- github-workflow: human-attention labels=merge -->",
+                                    # Discord 與 loop 把這則當成 hold（新增標籤會自動合併）；要自己合併時多留 manual 標記
+                                    *(["<!-- github-workflow: merge-gate state=manual -->"] if manual else []), marker])
                   r = subprocess.run(["gh", "api", f"repos/{REPO}/issues/{NUM}/comments", "-X", "POST", "--input", "-"],
                                      input=json.dumps({"body": text}), text=True, capture_output=True)
                   if r.returncode != 0:
