@@ -33,6 +33,8 @@ jobs:
       LINES_IGNORE: |
         docs/
         **/*.test.*
+        **/*.spec.*
+        **/__tests__/
         e2e/
       # Epic 第一張：issue 的父 issue（Epic）底下還沒有已合併的 PR（true／false；沒有父 issue 時不檢查）
       EXCLUDE_EPIC_FIRST: "true"
